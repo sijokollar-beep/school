@@ -184,13 +184,63 @@ th {
     </div>
   </section>
 
+  <!-- ATTENDANCE MANAGEMENT -->
+  <section class="form-section card">
+    <h2>📅 Attendance Management</h2>
+
+    <label for="attendanceDate">Select Date:</label>
+    <input type="date" id="attendanceDate">
+
+    <div class="stats">
+      <div class="card">
+        <h3>Present</h3>
+        <p id="presentCount">0</p>
+      </div>
+
+      <div class="card">
+        <h3>Absent</h3>
+        <p id="absentCount">0</p>
+      </div>
+
+      <div class="card">
+        <h3>Late</h3>
+        <p id="lateCount">0</p>
+      </div>
+
+      <div class="card">
+        <h3>Unmarked</h3>
+        <p id="unmarkedCount">0</p>
+      </div>
+    </div>
+
+    <h3>Student Attendance</h3>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Student ID</th>
+            <th>Name</th>
+            <th>Class</th>
+            <th>Attendance</th>
+          </tr>
+        </thead>
+
+        <tbody id="attendanceList"></tbody>
+      </table>
+    </div>
+
+    <p id="attendanceMessage"></p>
+  </section>
 </main>
 
 <script>
 let students = JSON.parse(
   localStorage.getItem("students") || "[]"
 );
-
+let attendance = JSON.parse(
+  localStorage.getItem("attendance") || "{}"
+);
 let editingId = null;
 
 const form = document.getElementById("studentForm");
@@ -236,6 +286,7 @@ function renderStudents() {
 
   document.getElementById("classes").textContent =
     new Set(students.map(s => s.className.toLowerCase())).size;
+renderAttendance();
 }
 
 function escapeHTML(value) {
@@ -279,6 +330,111 @@ form.addEventListener("submit", function(event) {
   saveData();
   resetForm();
   renderStudents();
+
+// Set today's date
+const attendanceDateInput =
+  document.getElementById("attendanceDate");
+
+function getToday() {
+  const now = new Date();
+  const offset = now.getTimezoneOffset();
+  return new Date(now.getTime() - offset * 60000)
+    .toISOString().slice(0, 10);
+}
+
+attendanceDateInput.value = getToday();
+
+function saveAttendance() {
+  localStorage.setItem(
+    "attendance",
+    JSON.stringify(attendance)
+  );
+}
+
+function renderAttendance() {
+  const date = attendanceDateInput.value;
+  const list = document.getElementById("attendanceList");
+
+  if (!date) return;
+
+  let present = 0;
+  let absent = 0;
+  let late = 0;
+  let unmarked = 0;
+
+  if (students.length === 0) {
+    list.innerHTML = `
+      <tr>
+        <td colspan="4">Add students first to record attendance.</td>
+      </tr>
+    `;
+  } else {
+    list.innerHTML = students.map(student => {
+      const key = date + "::" + student.id;
+      const status = attendance[key] || "";
+
+      if (status === "Present") present++;
+      else if (status === "Absent") absent++;
+      else if (status === "Late") late++;
+      else unmarked++;
+
+      return `
+        <tr>
+          <td>${escapeHTML(student.id)}</td>
+          <td>${escapeHTML(student.name)}</td>
+          <td>${escapeHTML(student.className)}</td>
+          <td>
+            <select
+              aria-label="Attendance for ${escapeHTML(student.name)}"
+              onchange="updateAttendance('${encodeURIComponent(student.id)}', this.value)"
+              style="padding:9px;border-radius:6px;max-width:130px;"
+            >
+              <option value="" ${status === "" ? "selected" : ""}>Unmarked</option>
+              <option value="Present" ${status === "Present" ? "selected" : ""}>Present</option>
+              <option value="Absent" ${status === "Absent" ? "selected" : ""}>Absent</option>
+              <option value="Late" ${status === "Late" ? "selected" : ""}>Late</option>
+            </select>
+          </td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  document.getElementById("presentCount").textContent = present;
+  document.getElementById("absentCount").textContent = absent;
+  document.getElementById("lateCount").textContent = late;
+  document.getElementById("unmarkedCount").textContent = unmarked;
+
+  document.getElementById("attendanceMessage").textContent =
+    students.length === 0
+      ? "No students available."
+      : `Attendance recorded for ${date}.`;
+}
+
+function updateAttendance(encodedId, status) {
+  const id = decodeURIComponent(encodedId);
+  const date = attendanceDateInput.value;
+  const studentExists = students.some(s => s.id === id);
+
+  if (!studentExists) return;
+
+  const key = date + "::" + id;
+
+  if (["Present", "Absent", "Late"].includes(status)) {
+    attendance[key] = status;
+  } else {
+    delete attendance[key];
+  }
+
+  saveAttendance();
+  renderAttendance();
+}
+
+// Refresh attendance when the date changes
+attendanceDateInput.addEventListener(
+  "change",
+  renderAttendance
+);
 });
 
 function editStudent(encodedId) {
