@@ -243,6 +243,65 @@ th { background: #e2e8f0; }
     <p id="attendanceMessage" class="status"></p>
   </section>
 
+<!-- MONTHLY ATTENDANCE REPORTS -->
+
+<section class="form-section card">
+  <h2>📊 Monthly Attendance Reports</h2>
+
+  <label for="reportMonth">Choose Month:</label>
+  <input type="month" id="reportMonth">
+
+  <button type="button" onclick="renderMonthlyReport()">
+    Generate Report
+  </button>
+
+  <button type="button" onclick="exportMonthlyReport()">
+    Download Excel CSV
+  </button>
+
+  <div class="stats">
+    <div class="card">
+      <h3>Total Present</h3>
+      <p id="monthlyPresent">0</p>
+    </div>
+
+    <div class="card">
+      <h3>Total Absent</h3>
+      <p id="monthlyAbsent">0</p>
+    </div>
+
+    <div class="card">
+      <h3>Total Late</h3>
+      <p id="monthlyLate">0</p>
+    </div>
+
+    <div class="card">
+      <h3>Average Attendance</h3>
+      <p id="monthlyPercentage">0%</p>
+    </div>
+  </div>
+
+  <h3>Student Monthly Summary</h3>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Student ID</th>
+          <th>Name</th>
+          <th>Present</th>
+          <th>Absent</th>
+          <th>Late</th>
+          <th>Attendance %</th>
+        </tr>
+      </thead>
+
+      <tbody id="monthlyReportList"></tbody>
+    </table>
+  </div>
+
+  <p id="monthlyMessage" class="status"></p>
+</section>
 </main>
 
 <script>
@@ -524,7 +583,213 @@ attendanceDateInput.addEventListener(
 
 // INITIALIZE APPLICATION
 
+
+// MONTHLY ATTENDANCE REPORTS
+
+const reportMonthInput = document.getElementById("reportMonth");
+
+// Select current month automatically
+function getCurrentMonth() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  return now.getFullYear() + "-" + month;
+}
+
+reportMonthInput.value = getCurrentMonth();
+
+// Generate monthly report
+function renderMonthlyReport() {
+  const selectedMonth = reportMonthInput.value;
+
+  if (!selectedMonth) return;
+
+  let totalPresent = 0;
+  let totalAbsent = 0;
+  let totalLate = 0;
+  let totalMarked = 0;
+
+  const reportRows = students.map(student => {
+    let present = 0;
+    let absent = 0;
+    let late = 0;
+
+    Object.entries(attendance).forEach(([key, status]) => {
+      const separator = key.indexOf("::");
+
+      if (separator === -1) return;
+
+      const date = key.substring(0, separator);
+      const studentId = key.substring(separator + 2);
+
+      if (
+        date.startsWith(selectedMonth) &&
+        studentId === student.id
+      ) {
+        if (status === "Present") present++;
+        if (status === "Absent") absent++;
+        if (status === "Late") late++;
+      }
+    });
+
+    const marked = present + absent + late;
+
+    // Late students count as attending
+    const percentage = marked > 0
+      ? Math.round(((present + late) / marked) * 100)
+      : 0;
+
+    totalPresent += present;
+    totalAbsent += absent;
+    totalLate += late;
+    totalMarked += marked;
+
+    return {
+      id: student.id,
+      name: student.name,
+      present,
+      absent,
+      late,
+      marked,
+      percentage
+    };
+  });
+
+  const overallPercentage = totalMarked > 0
+    ? Math.round(
+        ((totalPresent + totalLate) / totalMarked) * 100
+      )
+    : 0;
+
+  document.getElementById("monthlyPresent").textContent =
+    totalPresent;
+
+  document.getElementById("monthlyAbsent").textContent =
+    totalAbsent;
+
+  document.getElementById("monthlyLate").textContent =
+    totalLate;
+
+  document.getElementById("monthlyPercentage").textContent =
+    overallPercentage + "%";
+
+  const reportList = document.getElementById("monthlyReportList");
+
+  if (reportRows.length === 0) {
+    reportList.innerHTML = `
+      <tr>
+        <td colspan="6">No students available.</td>
+      </tr>
+    `;
+  } else {
+    reportList.innerHTML = reportRows.map(student => `
+      <tr>
+        <td>${escapeHTML(student.id)}</td>
+        <td>${escapeHTML(student.name)}</td>
+        <td>${student.present}</td>
+        <td>${student.absent}</td>
+        <td>${student.late}</td>
+        <td>${student.percentage}%</td>
+      </tr>
+    `).join("");
+  }
+
+  document.getElementById("monthlyMessage").textContent =
+    "Report generated for " + selectedMonth +
+    ". Late attendance counts as attended.";
+}
+
+// EXPORT MONTHLY REPORT TO CSV
+function exportMonthlyReport() {
+  const selectedMonth = reportMonthInput.value;
+
+  if (!selectedMonth) {
+    alert("Please select a month first.");
+    return;
+  }
+
+  const rows = [
+    [
+      "Student ID",
+      "Student Name",
+      "Present",
+      "Absent",
+      "Late",
+      "Attendance Percentage"
+    ]
+  ];
+
+  students.forEach(student => {
+    let present = 0;
+    let absent = 0;
+    let late = 0;
+
+    Object.entries(attendance).forEach(([key, status]) => {
+      const separator = key.indexOf("::");
+
+      if (separator === -1) return;
+
+      const date = key.substring(0, separator);
+      const studentId = key.substring(separator + 2);
+
+      if (
+        date.startsWith(selectedMonth) &&
+        studentId === student.id
+      ) {
+        if (status === "Present") present++;
+        if (status === "Absent") absent++;
+        if (status === "Late") late++;
+      }
+    });
+
+    const marked = present + absent + late;
+
+    const percentage = marked > 0
+      ? Math.round(((present + late) / marked) * 100)
+      : 0;
+
+    rows.push([
+      student.id,
+      student.name,
+      present,
+      absent,
+      late,
+      percentage + "%"
+    ]);
+  });
+
+  const csv = rows.map(row =>
+    row.map(value =>
+      '"' + String(value).replace(/"/g, '""') + '"'
+    ).join(",")
+  ).join("\r\n");
+
+  const blob = new Blob(
+    ["\uFEFF" + csv],
+    { type: "text/csv;charset=utf-8;" }
+  );
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = "attendance-report-" + selectedMonth + ".csv";
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  URL.revokeObjectURL(url);
+}
+
+// Refresh report when month changes
+reportMonthInput.addEventListener(
+  "change",
+  renderMonthlyReport
+);
+
+// INITIALIZE APPLICATION
 renderStudents();
+renderMonthlyReport();
 
 </script>
 
